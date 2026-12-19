@@ -1,3 +1,5 @@
+import json
+
 import cv2
 import numpy as np
 import pytest
@@ -9,37 +11,40 @@ NAMES = ["ball", "player", "left court", "right court", "paddle"]
 
 @pytest.fixture
 def source(tmp_path):
-    """Three clips whose frames are spread over train and test, like the real dataset."""
+    """Three clips spread over train and test, saved under the names the downloader gives them."""
     root = tmp_path / "raw"
-    for i, (split, stem) in enumerate(
-        [("train", "out_0001"), ("test", "out_0002"), ("train", "out_0003"), ("train", "out_0004")]
-        + [("train", "out2_0001"), ("test", "out2_0002"), ("val", "out3_0001")]
-    ):
+    records = [{"type": "dataset"}]
+    frames = [("train", "out_0001"), ("test", "out_0002"), ("train", "out_0003")]
+    frames += [("train", "out_0004"), ("train", "out2_0001"), ("test", "out2_0002")]
+    for i, (split, name) in enumerate([*frames, ("val", "daytwo12")], start=1):
+        records.append({"file": f"{name}.jpg", "split": split})
         for kind in ("images", "labels"):
             (root / kind / split).mkdir(parents=True, exist_ok=True)
         image = np.full((72, 256, 3), 10 * i, np.uint8)
+        stem = f"{i:032x}_{i}"
         cv2.imwrite(str(root / "images" / split / f"{stem}.jpg"), image)
         # A player in the left view and a paddle in the right one.
-        (root / "labels" / split / f"{stem}.txt").write_text(
-            "1 0.25 0.5 0.1 0.4\n4 0.75 0.5 0.02 0.1\n"
-        )
+        label = "1 0.25 0.5 0.1 0.4\n4 0.75 0.5 0.02 0.1\n"
+        (root / "labels" / split / f"{stem}.txt").write_text(label)
     (root / "data.yaml").write_text(f"names: {NAMES}\n")
-    return root / "data.yaml"
+    ndjson = tmp_path / "export.ndjson"
+    ndjson.write_text("\n".join(map(json.dumps, records)))
+    return root / "data.yaml", ndjson
 
 
 def test_splits_views_and_keeps_clips_apart(source, tmp_path):
     out = tmp_path / "ready"
-    summary = prepare(source, out)
+    summary = prepare(*source, out)
     where = {}
     for image in out.glob("images/*/*.jpg"):
-        clip = clip_of(image.stem.split("-")[1])
+        clip = clip_of(image.stem[:-2])
         assert where.setdefault(clip, image.parent.name) == image.parent.name
         assert cv2.imread(str(image)).shape[:2] == (72, 128)
-    assert where == {"out": "train", "out2": "test", "out3": "val"}
+    assert where == {"out": "train", "out2": "test", "daytwo": "val"}
     assert summary["splits"]["train"] == {"images": 8, "player": 4, "paddle": 4}
 
-    left = (out / "labels/train/train-out_0001-0.txt").read_text().split()
-    right = (out / "labels/train/train-out_0001-1.txt").read_text().split()
+    left = (out / "labels/train/out_0001-L.txt").read_text().split()
+    right = (out / "labels/train/out_0001-R.txt").read_text().split()
     assert left[0] == "1" and float(left[1]) == pytest.approx(0.5)
     assert float(left[3]) == pytest.approx(0.2)
     assert right[0] == "2"
@@ -50,7 +55,7 @@ def test_will_not_wipe_an_unrelated_folder(source, tmp_path):
     out.mkdir()
     (out / "notes.txt").write_text("keep")
     with pytest.raises(SystemExit, match="something else"):
-        prepare(source, out)
+        prepare(*source, out)
     assert (out / "notes.txt").exists()
 
 

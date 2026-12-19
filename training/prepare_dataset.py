@@ -32,13 +32,19 @@ MIN_VISIBLE = 0.35  # drop a box if the cut leaves less than this much of it
 IMAGES = {".jpg", ".jpeg", ".png", ".webp"}
 
 
-def download(ndjson: str | None, folder: Path) -> Path:
-    """Fetch images and labels in YOLO layout. Returns the dataset's yaml file."""
+def download(ndjson: Path, folder: Path) -> Path:
+    """Fetch the images an export lists, in YOLO layout. Returns the dataset's yaml file."""
     from ultralytics.data.converter import convert_ndjson_to_yolo
-    from ultralytics.utils.checks import check_file
 
-    source = Path(ndjson) if ndjson else Path(check_file(SOURCE))
-    return Path(asyncio.run(convert_ndjson_to_yolo(source, output_path=folder)))
+    return Path(asyncio.run(convert_ndjson_to_yolo(ndjson, output_path=folder)))
+
+
+def original_names(ndjson: Path) -> dict[int, str]:
+    """The name each image had, by its line in the export. Downloading replaces it with
+    <hash>_<line>, which loses the clip it came from."""
+    with ndjson.open(encoding="utf-8") as f:
+        records = [json.loads(line) for line in f if line.strip()]
+    return {i: Path(r["file"]).stem for i, r in enumerate(records) if i}
 
 
 def clip_of(stem: str) -> str:
@@ -71,7 +77,9 @@ def choose_splits(clips: Counter, val: str | None, test: str | None) -> dict[str
     return {c: "val" if c == val else "test" if c == test else "train" for c in clips}
 
 
-def prepare(yaml: Path, out: Path, val: str | None = None, test: str | None = None) -> dict:
+def prepare(
+    yaml: Path, ndjson: Path, out: Path, val: str | None = None, test: str | None = None
+) -> dict:
     from ultralytics.utils import YAML
 
     names = YAML.load(yaml)["names"]
@@ -83,7 +91,9 @@ def prepare(yaml: Path, out: Path, val: str | None = None, test: str | None = No
     images = sorted(p for p in (yaml.parent / "images").rglob("*") if p.suffix.lower() in IMAGES)
     if not images:
         raise SystemExit(f"No images under {yaml.parent / 'images'}")
-    clips = Counter(clip_of(p.stem) for p in images)
+    originals = original_names(ndjson)
+    name_of = {p: originals[int(p.stem.rsplit("_", 1)[-1])] for p in images}
+    clips = Counter(map(clip_of, name_of.values()))
     split_for = choose_splits(clips, val, test)
 
     if out.exists():
@@ -92,7 +102,7 @@ def prepare(yaml: Path, out: Path, val: str | None = None, test: str | None = No
         shutil.rmtree(out)
     stats = defaultdict(Counter)
     for path in images:
-        split = split_for[clip_of(path.stem)]
+        split = split_for[clip_of(name_of[path])]
         label = yaml.parent / "labels" / path.relative_to(yaml.parent / "images")
         label = label.with_suffix(".txt")
         boxes = []
@@ -110,8 +120,7 @@ def prepare(yaml: Path, out: Path, val: str | None = None, test: str | None = No
         for n in range(halves):
             part = image[:, n * width // halves : (n + 1) * width // halves]
             kept = split_boxes(boxes, n / halves, (n + 1) / halves)
-            # The original split is in the name because the same name can appear in several.
-            stem = f"{path.parent.name}-{path.stem}-{n}"
+            stem = f"{name_of[path]}-{'LR'[n]}"
             for kind in ("images", "labels"):
                 (out / kind / split).mkdir(parents=True, exist_ok=True)
             cv2.imwrite(str(out / "images" / split / f"{stem}.jpg"), part)
@@ -142,8 +151,15 @@ def main() -> None:
     parser.add_argument("--val-clip")
     parser.add_argument("--test-clip")
     args = parser.parse_args()
-    yaml = download(args.ndjson, Path(args.raw))
-    print(json.dumps(prepare(yaml, Path(args.out), args.val_clip, args.test_clip), indent=2))
+    if args.ndjson:
+        ndjson = Path(args.ndjson)
+    else:
+        from ultralytics.utils.checks import check_file
+
+        ndjson = Path(check_file(SOURCE))
+    yaml = download(ndjson, Path(args.raw))
+    summary = prepare(yaml, ndjson, Path(args.out), args.val_clip, args.test_clip)
+    print(json.dumps(summary, indent=2))
     print(f"Ready: {args.out}/data.yaml")
 
 
