@@ -11,6 +11,9 @@ things about it need fixing first:
 2. Its train, val and test images come from the same few clips, so near-identical frames sit on
    both sides and test scores look better than they should. This splits by clip instead: one whole
    clip is kept for val and another for test.
+
+Neighbouring frames are nearly identical and most show no ball, so training keeps every view with a
+ball and only some of the rest. Val and test keep everything.
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ import cv2
 SOURCE = "ul://ironanchor/datasets/pickleball-trainingv5"
 # "left court" and "right court" exist in the source but have no labels.
 CLASSES = ["ball", "player", "paddle"]
+KEEP_EVERY = 3  # of the training views without a ball
 MIN_VISIBLE = 0.35  # drop a box if the cut leaves less than this much of it
 IMAGES = {".jpg", ".jpeg", ".png", ".webp"}
 
@@ -88,11 +92,12 @@ def prepare(
     if len(remap) != len(CLASSES):
         raise SystemExit(f"Expected classes {CLASSES}, found {names}")
 
-    images = sorted(p for p in (yaml.parent / "images").rglob("*") if p.suffix.lower() in IMAGES)
+    images = [p for p in (yaml.parent / "images").rglob("*") if p.suffix.lower() in IMAGES]
     if not images:
         raise SystemExit(f"No images under {yaml.parent / 'images'}")
     originals = original_names(ndjson)
     name_of = {p: originals[int(p.stem.rsplit("_", 1)[-1])] for p in images}
+    images.sort(key=name_of.get)  # in filming order, so thinning skips neighbours
     clips = Counter(map(clip_of, name_of.values()))
     split_for = choose_splits(clips, val, test)
 
@@ -101,6 +106,7 @@ def prepare(
             raise SystemExit(f"{out} holds something else. Pick another --out folder")
         shutil.rmtree(out)
     stats = defaultdict(Counter)
+    without_ball = Counter()
     for path in images:
         split = split_for[clip_of(name_of[path])]
         label = yaml.parent / "labels" / path.relative_to(yaml.parent / "images")
@@ -120,6 +126,10 @@ def prepare(
         for n in range(halves):
             part = image[:, n * width // halves : (n + 1) * width // halves]
             kept = split_boxes(boxes, n / halves, (n + 1) / halves)
+            if split == "train" and not any(CLASSES[b[0]] == "ball" for b in kept):
+                without_ball[n] += 1
+                if without_ball[n] % KEEP_EVERY != 1:
+                    continue
             stem = f"{name_of[path]}-{'LR'[n]}"
             for kind in ("images", "labels"):
                 (out / kind / split).mkdir(parents=True, exist_ok=True)

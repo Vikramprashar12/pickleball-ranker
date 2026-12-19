@@ -23,8 +23,10 @@ def source(tmp_path):
         image = np.full((72, 256, 3), 10 * i, np.uint8)
         stem = f"{i:032x}_{i}"
         cv2.imwrite(str(root / "images" / split / f"{stem}.jpg"), image)
-        # A player in the left view and a paddle in the right one.
+        # A player in the left view, a paddle in the right one, and a ball there in one frame.
         label = "1 0.25 0.5 0.1 0.4\n4 0.75 0.5 0.02 0.1\n"
+        if name == "out_0003":
+            label += "0 0.6 0.5 0.01 0.03\n"
         (root / "labels" / split / f"{stem}.txt").write_text(label)
     (root / "data.yaml").write_text(f"names: {NAMES}\n")
     ndjson = tmp_path / "export.ndjson"
@@ -41,7 +43,12 @@ def test_splits_views_and_keeps_clips_apart(source, tmp_path):
         assert where.setdefault(clip, image.parent.name) == image.parent.name
         assert cv2.imread(str(image)).shape[:2] == (72, 128)
     assert where == {"out": "train", "out2": "test", "daytwo": "val"}
-    assert summary["splits"]["train"] == {"images": 8, "player": 4, "paddle": 4}
+    # Training keeps the view with a ball and every third view without. Test keeps everything.
+    assert {p.stem for p in out.glob("images/train/*")} == {
+        *("out_0001-L", "out_0004-L"),
+        *("out_0001-R", "out_0003-R"),
+    }
+    assert summary["splits"]["test"] == {"images": 4, "player": 2, "paddle": 2}
 
     left = (out / "labels/train/out_0001-L.txt").read_text().split()
     right = (out / "labels/train/out_0001-R.txt").read_text().split()
