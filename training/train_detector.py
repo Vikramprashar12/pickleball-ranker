@@ -18,27 +18,31 @@ def main() -> None:
     parser.add_argument("--image-size", type=int, default=1280, help="the ball needs the detail")
     parser.add_argument("--batch", type=int, default=6, help="6 needs about 9 GB of GPU memory")
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--resume", metavar="LAST.PT", help="carry on an interrupted run")
     parser.add_argument("--out", default="weights/pickleball.pt")
     args = parser.parse_args()
 
     from ultralytics import YOLO
 
-    model = YOLO(args.model)
-    model.train(
-        data=args.data,
-        epochs=args.epochs,
-        patience=15,
-        imgsz=args.image_size,
-        batch=args.batch,
-        workers=args.workers,
-        # The footage is one court from two fixed cameras, so vary colour and scale hard.
-        hsv_h=0.03,
-        hsv_s=0.7,
-        hsv_v=0.5,
-        scale=0.6,
-        project=str(Path("runs").resolve()),
-        name="detector",
-    )
+    model = YOLO(args.resume or args.model)
+    if args.resume:
+        model.train(resume=True)
+    else:
+        model.train(
+            data=args.data,
+            epochs=args.epochs,
+            patience=15,
+            imgsz=args.image_size,
+            batch=args.batch,
+            workers=args.workers,
+            # The footage is one court from two fixed cameras, so vary colour and scale hard.
+            hsv_h=0.03,
+            hsv_s=0.7,
+            hsv_v=0.5,
+            scale=0.6,
+            project=str(Path("runs").resolve()),
+            name="detector",
+        )
     best = Path(model.trainer.best)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(best, args.out)
