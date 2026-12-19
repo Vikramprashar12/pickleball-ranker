@@ -111,9 +111,9 @@ Processing time depends on the GPU. An RTX 3060 runs the detector at about 90 fr
 
 ## Known limits
 
-- **The dataset doesn't match the camera position.** Its images are two sideline views joined side
-  by side, all from what looks like one court. The app films from behind the baseline. Labelling a
-  few hundred frames of your own footage will probably help more than any other change.
+- **The dataset doesn't match the camera position.** It shows one court, filmed on two days by the
+  same two sideline cameras. The app films from behind the baseline. Labelling a few hundred frames
+  of your own footage will probably help more than any other change.
 - **The dataset's own test score is too generous.** The same clips appear in its train and test
   sets. `prepare_dataset.py` holds out whole clips instead.
 - **Shot types come from hand-set rules.** Nobody has labelled shot types yet. A trained classifier
