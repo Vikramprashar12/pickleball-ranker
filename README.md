@@ -1,0 +1,136 @@
+# Pickleball ranker
+
+Film a doubles session with one phone. Get a ranking of who earned the points.
+
+A phone web page records the court and uploads as you play. Afterwards a computer finds every
+rally, works out who hit what and how each rally ended, and scores each player. A leaderboard
+averages each player's last five sessions.
+
+**Status: early.** The whole flow runs, but nobody has tried it on a real match yet, and the
+detector still has to be trained. The accuracy figures below come from simulated rallies.
+
+## How scoring works
+
+| Event | Credit |
+| --- | --- |
+| Your team wins the rally | +1 |
+| You hit the winning shot | +1 more |
+| You made the error that ended it | −1 |
+
+A session score is total credit divided by rallies played. Rallies whose ending the camera missed
+count for nobody until someone rules on them on the results page.
+
+## How it works
+
+1. **Register.** Each player agrees to being filmed, then turns a circle in front of the camera.
+   Players are matched by clothing, never by face.
+2. **Mark the court.** Tap its four corners. That maps the picture to positions on the court.
+3. **Record.** Video uploads in 10-second pieces. If the connection drops, pieces wait and retry.
+4. **Process.** A YOLO model finds players, paddles and the ball. ByteTrack follows the players.
+   Sharp changes in the ball's path are sorted into hits and bounces, and those into rallies.
+5. **Check.** Unclear rallies are listed with a short clip and one-tap rulings. Wrong names can be
+   fixed there too.
+
+## Set up
+
+You need Python 3.11 or newer. An NVIDIA GPU is strongly recommended.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+pip install -e ".[dev]"
+```
+
+### Train the detector
+
+Training uses the
+[pickleball-trainingv5](https://platform.ultralytics.com/ironanchor/datasets/pickleball-trainingv5)
+dataset. Set `ULTRALYTICS_API_KEY` to a key from your Ultralytics account, then run:
+
+```powershell
+python training/prepare_dataset.py
+python training/train_detector.py
+```
+
+You can also export the dataset as NDJSON from its page and pass `--ndjson <file>` to the first
+script. The result is saved as `weights/pickleball.pt`. Without it the app falls back to a stock
+model, which finds people well but often misses the ball.
+
+### Run it
+
+```powershell
+pickleball serve
+```
+
+Open <http://localhost:8000>. Phones only allow camera access over HTTPS, so to use one, either pass
+`--cert` and `--key`, or put a private tunnel in front. With [Tailscale](https://tailscale.com) that
+is `tailscale serve --bg 8000`.
+
+**Don't expose the server to the internet.** It has no login, so anyone who can reach it can watch
+the recordings.
+
+To analyse a video you already have, give the court corners in pixels, in the order near-left,
+near-right, far-right, far-left:
+
+```powershell
+pickleball analyse match.mp4 --corners 210,980 1710,980 1240,420 680,420
+```
+
+### Where to put the phone
+
+- Behind one baseline and centred, about 3 m up.
+- As far back as you can. In simulation, 8 m behind the baseline clearly beat standing close with a
+  wide lens, because players behind the near baseline stay in the picture.
+- 60 fps if the phone offers it.
+- Plugged in, with the page left open.
+
+## How accurate is it?
+
+Measured on 150 simulated rallies per row, none of them used for tuning:
+
+| Conditions | Right winner | Wrong winner | No winner, or rally missed |
+| --- | --- | --- | --- |
+| Good view, 60 fps | 90% | 5% | 5% |
+| Good view, 30 fps | 78% | 12% | 10% |
+| 60 fps, shaky detections | 72% | 8% | 20% |
+| 60 fps, camera closer, some play out of view | 78% | 10% | 12% |
+
+Two warnings:
+
+- Real matches will be harder. The simulator has no spin, air drag or players blocking the ball.
+- Only 8 of the 52 wrong winners were flagged for checking, so expect some wrong results that look
+  confident.
+
+Processing time depends on the GPU. An RTX 3060 runs the detector at about 90 frames a second on
+1080p video, so an hour recorded at 60 fps takes roughly 50 minutes.
+
+## Known limits
+
+- **The dataset doesn't match the camera position.** Its images are two sideline views joined side
+  by side, all from what looks like one court. The app films from behind the baseline. Labelling a
+  few hundred frames of your own footage will probably help more than any other change.
+- **The dataset's own test score is too generous.** The same clips appear in its train and test
+  sets. `prepare_dataset.py` holds out whole clips instead.
+- **Shot types come from hand-set rules.** Nobody has labelled shot types yet. A trained classifier
+  can replace `RuleClassifier` in `shots.py`.
+- **Similar outfits get mixed up.** Matching uses clothing colour.
+- **Not built:** pose estimation, kitchen faults, cloud storage, logins, more than one camera.
+
+## Development
+
+```powershell
+pytest
+ruff check src training tests
+```
+
+| Path | What's there |
+| --- | --- |
+| `src/pickleball/` | Detection, rally logic, scoring and the server |
+| `web/` | The phone page, with no build step |
+| `training/` | Dataset preparation and detector training |
+| `tests/` | Tests, including scoring against simulated rallies |
+
+The dataset page shows no licence, so its images aren't included here. Detection uses
+[Ultralytics](https://github.com/ultralytics/ultralytics), which is AGPL-3.0 unless you buy a
+commercial licence. Check that before building a closed product on this.
