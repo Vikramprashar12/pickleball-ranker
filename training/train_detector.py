@@ -9,6 +9,18 @@ import argparse
 import shutil
 from pathlib import Path
 
+from ultralytics import YOLO
+from ultralytics.models.yolo.detect import DetectionTrainer
+
+
+class Trainer(DetectionTrainer):
+    def get_dataloader(self, *args, **kwargs):
+        # Locking memory for the GPU can fail partway through a run on Windows, with "resource
+        # already mapped". It saves little time, and Ultralytics has no setting for it.
+        loader = super().get_dataloader(*args, **kwargs)
+        loader.pin_memory = False
+        return loader
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -17,18 +29,17 @@ def main() -> None:
     parser.add_argument("--epochs", type=int, default=50)
     parser.add_argument("--image-size", type=int, default=1280, help="the ball needs the detail")
     parser.add_argument("--batch", type=int, default=6, help="6 needs about 9 GB of GPU memory")
-    parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--workers", type=int, default=4, help="validation uses twice this")
     parser.add_argument("--resume", metavar="LAST.PT", help="carry on an interrupted run")
     parser.add_argument("--out", default="weights/pickleball.pt")
     args = parser.parse_args()
 
-    from ultralytics import YOLO
-
     model = YOLO(args.resume or args.model)
     if args.resume:
-        model.train(resume=True)
+        model.train(resume=True, trainer=Trainer)
     else:
         model.train(
+            trainer=Trainer,
             data=args.data,
             epochs=args.epochs,
             patience=15,
