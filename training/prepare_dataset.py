@@ -42,9 +42,8 @@ def download(ndjson: str | None, folder: Path) -> Path:
 
 
 def clip_of(stem: str) -> str:
-    """Frames are named <clip>_<number>, sometimes with more after that."""
-    match = re.match(r"(.+?)_\d+", stem)
-    return match.group(1) if match else stem
+    """Frames are named by clip then number: out3_0159 or daytwo1031."""
+    return re.sub(r"_?\d+$", "", stem)
 
 
 def split_boxes(boxes, left: float, right: float):

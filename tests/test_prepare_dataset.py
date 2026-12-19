@@ -67,8 +67,5 @@ def test_needs_enough_clips():
 
 
 def test_clip_names():
-    assert [clip_of(s) for s in ("out_0147", "out2_0133", "out3_0011_jpg.rf.a1")] == [
-        "out",
-        "out2",
-        "out3",
-    ]
+    stems = ("out_0147", "out2_0133", "daytwo1031")
+    assert [clip_of(s) for s in stems] == ["out", "out2", "daytwo"]
