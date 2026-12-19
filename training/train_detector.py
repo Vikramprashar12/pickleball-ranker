@@ -14,10 +14,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--data", default="datasets/pickleball/data.yaml")
     parser.add_argument("--model", default="yolo26s.pt", help="starting weights")
-    parser.add_argument("--epochs", type=int, default=80)
+    parser.add_argument("--epochs", type=int, default=50)
     parser.add_argument("--image-size", type=int, default=1280, help="the ball needs the detail")
-    parser.add_argument("--batch", type=float, default=0.8, help="images, or share of GPU memory")
-    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--batch", type=int, default=6, help="6 needs about 9 GB of GPU memory")
+    parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--out", default="weights/pickleball.pt")
     args = parser.parse_args()
 
@@ -27,11 +27,11 @@ def main() -> None:
     model.train(
         data=args.data,
         epochs=args.epochs,
-        patience=20,
+        patience=15,
         imgsz=args.image_size,
-        batch=int(args.batch) if args.batch >= 1 else args.batch,
+        batch=args.batch,
         workers=args.workers,
-        # The footage is one court on one day, so vary colour and scale hard.
+        # The footage is one court from two fixed cameras, so vary colour and scale hard.
         hsv_h=0.03,
         hsv_s=0.7,
         hsv_v=0.5,
