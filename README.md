@@ -53,9 +53,13 @@ python training/prepare_dataset.py
 python training/train_detector.py
 ```
 
-You can also export the dataset as NDJSON from its page and pass `--ndjson <file>` to the first
-script. The result is saved as `weights/pickleball.pt`. Without it the app falls back to a stock
-model, which finds people well but often misses the ball.
+You can also skip the key: export the dataset as NDJSON from its page and pass `--ndjson <file>` to
+the first script. The image links in an export expire after 7 days.
+
+Training needs about 9 GB of GPU memory and takes a few hours on an RTX 3060. If it gets
+interrupted, carry on with `--resume runs/detector/weights/last.pt`. The result is saved as
+`weights/pickleball.pt`. Without it the app falls back to a stock model, which finds people well but
+often misses the ball.
 
 ### Run it
 
