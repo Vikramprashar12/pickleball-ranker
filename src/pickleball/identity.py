@@ -64,18 +64,19 @@ class Appearance:
 def assign_names(
     tracks: dict[int, Appearance],
     gallery: dict[str, np.ndarray],
+    together: set[frozenset[int]],
     fixed: dict[int, str] | None = None,
 ) -> dict[int, str]:
     """Give each track a name. Nobody can be in two places at once.
 
     `gallery` holds several signatures per player, one per angle of the registration spin.
+    `together` holds pairs of tracks that were in view at the same moment, so are two people.
     `fixed` holds names set by hand, which always win.
     """
     names = dict(fixed or {})
-    taken = defaultdict(list)  # name -> [(first, last)]
+    taken = defaultdict(list)  # name -> tracks
     for track, name in names.items():
-        if track in tracks:
-            taken[name].append((tracks[track].first, tracks[track].last))
+        taken[name].append(track)
 
     options = []
     for track, look in tracks.items():
@@ -88,10 +89,9 @@ def assign_names(
                 (similarity + 0.02 * min(np.log1p(look.count), 5), similarity, track, name)
             )
     for _, similarity, track, name in sorted(options, reverse=True):
-        look = tracks[track]
-        clash = any(look.first < end and start < look.last for start, end in taken[name])
+        clash = any(frozenset((track, other)) in together for other in taken[name])
         if track in names or clash or similarity < MIN_SIMILARITY:
             continue
         names[track] = name
-        taken[name].append((look.first, look.last))
+        taken[name].append(track)
     return names

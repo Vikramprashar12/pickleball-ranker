@@ -1,5 +1,6 @@
 import numpy as np
 
+from pickleball.detections import BALL, PLAYER, Detections
 from pickleball.identity import Appearance, assign_names, embed
 
 RNG = np.random.default_rng(0)
@@ -27,16 +28,34 @@ GALLERY = {n: np.stack([embed(picture(n)) for _ in range(4)]) for n in OUTFITS}
 
 def test_names_tracks_by_clothing():
     tracks = {1: look("Ben", 0, 10), 2: look("Ana", 0, 10), 3: look("Ana", 12, 20)}
-    assert assign_names(tracks, GALLERY) == {1: "Ben", 2: "Ana", 3: "Ana"}
+    assert assign_names(tracks, GALLERY, {frozenset((1, 2))}) == {1: "Ben", 2: "Ana", 3: "Ana"}
 
 
 def test_nobody_is_in_two_places_at_once():
-    names = assign_names({1: look("Ana", 0, 10), 2: look("Ana", 5, 15)}, GALLERY)
+    tracks = {1: look("Ana", 0, 10), 2: look("Ana", 5, 15)}
+    names = assign_names(tracks, GALLERY, {frozenset((1, 2))})
     assert list(names.values()).count("Ana") == 1
+
+
+def test_a_player_lost_and_found_again_keeps_their_name():
+    """Their tracks can overlap in time without both being in view at any moment."""
+    tracks = {1: look("Ana", 0, 10), 2: look("Ana", 4, 6)}
+    assert assign_names(tracks, GALLERY, set()) == {1: "Ana", 2: "Ana"}
+
+
+def test_seen_together_needs_more_than_a_moment():
+    """A player can briefly be detected twice, which doesn't make them two people."""
+    box = (0, 0, 10, 20, 0.9)
+    rows = [(f, PLAYER, 1, *box) for f in range(60)]
+    rows += [(f, PLAYER, 2, *box) for f in range(10, 40)]
+    rows += [(f, PLAYER, 3, *box) for f in range(50, 55)]
+    rows += [(f, BALL, -1, *box) for f in range(60)]
+    dets = Detections.from_rows(np.arange(60) / 30, (1920, 1080), rows)
+    assert dets.seen_together() == {frozenset((1, 2))}
 
 
 def test_names_set_by_hand_win():
     tracks = {1: look("Ana", 0, 10), 2: look("Ana", 0, 10)}
-    names = assign_names(tracks, GALLERY, fixed={2: "Ana"})
+    names = assign_names(tracks, GALLERY, {frozenset((1, 2))}, fixed={2: "Ana"})
     assert names[2] == "Ana"
     assert names.get(1) != "Ana"

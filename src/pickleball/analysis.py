@@ -55,7 +55,7 @@ def build_report(
     verdicts: dict[str, str] | None = None,
 ) -> dict:
     """`verdicts` holds a person's ruling on how a rally's last shot ended: pass, fail or void."""
-    names = assign_names(looks, gallery, fixed_names)
+    names = assign_names(looks, gallery, dets.seen_together(), fixed_names)
     rallies = find_rallies(dets, court)
     for rally in rallies:
         ruling = (verdicts or {}).get(rally_id(rally))

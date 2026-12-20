@@ -49,6 +49,23 @@ class Detections:
         lo, hi = self._starts[frame], self._starts[frame + 1]
         return lo + np.flatnonzero(self.kind[lo:hi] == kind)
 
+    def seen_together(self, seconds: float = 0.5) -> set[frozenset[int]]:
+        """Pairs of player tracks in view at the same moment for at least this long in total."""
+        players = self.kind == PLAYER
+        frame, track = self.frame[players], self.track[players]
+        pairs = []
+        # Players in one frame sit next to each other, so compare each with the 1st, 2nd... after.
+        for step in range(1, len(frame)):
+            same = frame[step:] == frame[:-step]
+            if not same.any():
+                break
+            pairs.append(np.column_stack([track[:-step][same], track[step:][same]]))
+        if not pairs:
+            return set()
+        found, count = np.unique(np.sort(np.concatenate(pairs)), axis=0, return_counts=True)
+        enough = count * np.median(np.diff(self.times)) >= seconds
+        return {frozenset(pair) for pair in found[enough].tolist()}
+
     def save(self, path: Path) -> None:
         np.savez_compressed(
             path,
