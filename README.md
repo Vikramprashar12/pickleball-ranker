@@ -115,7 +115,7 @@ it says nothing about other courts or a camera behind the baseline.
 
 Two recordings of about 53 seconds each, made from the held-out clip, were run through the app with
 the players registered from a different clip. The right name was on 84% of player time in one and 93%
-in the other. Each showed at most three of the four registered players.
+in the other. Each mostly showed only two of the four registered players.
 
 Every wrong name looked as confident as a right one, so check the pictures on the results page. These
 two recordings were also used to improve the matching, so expect somewhat worse on new footage.
