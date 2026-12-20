@@ -111,6 +111,15 @@ balls that aren't in the labels. Most of the ones we looked at were real balls t
 **Expect worse on your court.** This clip shows the same court and cameras as the training footage, so
 it says nothing about other courts or a camera behind the baseline.
 
+### Naming players
+
+Two recordings of about 53 seconds each, made from the held-out clip, were run through the app with
+the players registered from a different clip. The right name was on 84% of player time in one and 93%
+in the other. Each showed at most three of the four registered players.
+
+Every wrong name looked as confident as a right one, so check the pictures on the results page. These
+two recordings were also used to improve the matching, so expect somewhat worse on new footage.
+
 ### Scoring rallies
 
 Measured on 150 simulated rallies per row, none of them used for tuning:
@@ -140,7 +149,7 @@ so an hour recorded at 60 fps takes roughly 75 minutes, or half that at 30 fps.
   sets. `prepare_dataset.py` holds out whole clips instead.
 - **Shot types come from hand-set rules.** Nobody has labelled shot types yet. A trained classifier
   can replace `RuleClassifier` in `shots.py`.
-- **Similar outfits get mixed up.** Matching uses clothing colour.
+- **Similar outfits get mixed up.** Matching uses clothing colour, so distinct shirts help.
 - **Not built:** pose estimation, kitchen faults, cloud storage, logins, more than one camera.
 
 ## Development
