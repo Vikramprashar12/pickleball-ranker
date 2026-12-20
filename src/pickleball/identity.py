@@ -28,9 +28,10 @@ def embed(crop: np.ndarray) -> np.ndarray:
     parts = []
     for band in np.array_split(hsv, BANDS):
         hue, sat, val = (band[..., i].ravel().astype(np.float32) for i in range(3))
-        # Hue means little for grey and black clothes, so weight it by saturation.
-        colour, _ = np.histogram(hue, bins=12, range=(0, 180), weights=sat / 255)
-        shade, _ = np.histogram(val, bins=6, range=(0, 256), weights=1 - sat / 255)
+        # Hue means little for grey, black or very dark clothes, so weight it by how vivid it is.
+        vivid = sat * val / 255**2
+        colour, _ = np.histogram(hue, bins=12, range=(0, 180), weights=vivid)
+        shade, _ = np.histogram(val, bins=6, range=(0, 256), weights=1 - vivid)
         parts.append(np.concatenate([colour, shade]))
     v = np.sqrt(np.concatenate(parts))
     return (v / (np.linalg.norm(v) + 1e-9)).astype(np.float32)

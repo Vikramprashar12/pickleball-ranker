@@ -26,6 +26,17 @@ def look(name, start, end):
 GALLERY = {n: np.stack([embed(picture(n)) for _ in range(4)]) for n in OUTFITS}
 
 
+def test_dark_clothes_are_not_mistaken_for_bright_ones():
+    """Near-black cloth has a hue too, but it's mostly noise."""
+
+    def shirt(bgr):
+        img = np.full((180, 70, 3), bgr, np.uint8)
+        return embed(np.clip(img + RNG.normal(0, 6, img.shape), 0, 255).astype(np.uint8))
+
+    navy, black, blue = shirt((45, 28, 22)), shirt((30, 30, 30)), shirt((210, 110, 50))
+    assert navy @ black > navy @ blue + 0.2
+
+
 def test_names_tracks_by_clothing():
     tracks = {1: look("Ben", 0, 10), 2: look("Ana", 0, 10), 3: look("Ana", 12, 20)}
     assert assign_names(tracks, GALLERY, {frozenset((1, 2))}) == {1: "Ben", 2: "Ana", 3: "Ana"}
