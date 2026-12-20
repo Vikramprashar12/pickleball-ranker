@@ -6,8 +6,8 @@ A phone web page records the court and uploads as you play. Afterwards a compute
 rally, works out who hit what and how each rally ended, and scores each player. A leaderboard
 averages each player's last five sessions.
 
-**Status: early.** The whole flow runs, but nobody has tried it on a real match yet, and the
-detector still has to be trained. The accuracy figures below come from simulated rallies.
+**Status: early.** The whole flow runs and the detector is trained, but nobody has tried it on a real
+match yet. The rally accuracy figures below come from simulated rallies.
 
 ## How scoring works
 
@@ -94,6 +94,24 @@ pickleball analyse match.mp4 --corners 210,980 1710,980 1240,420 680,420
 - Plugged in, with the page left open.
 
 ## How accurate is it?
+
+### Finding the ball, paddles and players
+
+Measured on 1,034 pictures from a clip kept out of training, with the app's own settings:
+
+| | Found with the trained model | Found with the stock model alone |
+| --- | --- | --- |
+| Ball | 98% (400 of 409) | 82% |
+| Paddle | 77% (710 of 926) | 31% |
+| Player | not used | 98% (1,023 of 1,047) |
+
+A ball counts as found if it's marked within about one ball width. The trained model also marked 33
+balls that aren't in the labels. Most of the ones we looked at were real balls the labels had missed.
+
+**Expect worse on your court.** This clip shows the same court and cameras as the training footage, so
+it says nothing about other courts or a camera behind the baseline.
+
+### Scoring rallies
 
 Measured on 150 simulated rallies per row, none of them used for tuning:
 
