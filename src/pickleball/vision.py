@@ -28,27 +28,66 @@ LOOK_EVERY = 0.5  # seconds between appearance samples of each track
 CHUNK = 8
 
 
-class Detector:
-    def __init__(self, weights: str | Path, image_size: int = 1280, device: str | None = None):
+class _Model:
+    """One set of weights, used only for the kinds of object it is trusted with."""
+
+    def __init__(self, weights: str | Path, kinds: set[int], image_size: int, device: str | None):
         from ultralytics import YOLO
 
-        self.model = YOLO(str(weights))
+        self.yolo = YOLO(str(weights))
+        names = self.yolo.names
+        self.kinds = {i: KINDS[n] for i, n in names.items() if KINDS.get(n) in kinds}
+        missing = kinds - {PADDLE} - set(self.kinds.values())
+        if missing:
+            raise ValueError(f"{weights} must detect players and balls, not {names}")
         self.image_size = image_size
         self.device = device
-        self.kinds = {i: KINDS[n] for i, n in self.model.names.items() if n in KINDS}
-        if PLAYER not in self.kinds.values() or BALL not in self.kinds.values():
-            raise ValueError(f"{weights} must detect players and balls, not {self.model.names}")
 
-    def __call__(self, frames: list[np.ndarray]):
-        return self.model.predict(
+    def __call__(self, frames: list[np.ndarray]) -> list[np.ndarray]:
+        """For each frame, rows of x1, y1, x2, y2, confidence, kind."""
+        results = self.yolo.predict(
             frames,
             imgsz=self.image_size,
-            conf=min(MIN_CONF.values()),
+            conf=min(MIN_CONF[k] for k in self.kinds.values()),
             classes=list(self.kinds),
             device=self.device,
             quantize=16,  # half precision on a GPU: about 45% faster. Ignored on a CPU
             verbose=False,
         )
+        found = []
+        for result in results:
+            boxes = result.boxes.cpu().numpy()
+            kinds = np.array([self.kinds[int(c)] for c in boxes.cls], dtype=float)
+            found.append(np.column_stack([boxes.xyxy, boxes.conf, kinds]))
+        return found
+
+
+class Detector:
+    """Finds players, paddles and the ball.
+
+    Training on one court makes a model good at the ball but poor at recognising people anywhere
+    else, so a stock model can be given to find the players instead.
+    """
+
+    def __init__(
+        self,
+        weights: str | Path,
+        people_weights: str | Path | None = None,
+        device: str | None = None,
+    ):
+        everything = {BALL, PLAYER, PADDLE}
+        if people_weights is None:
+            self.models = [_Model(weights, everything, 1280, device)]
+        else:
+            self.models = [
+                _Model(weights, {BALL, PADDLE}, 1280, device),  # the ball needs the detail
+                _Model(people_weights, {PLAYER}, 960, device),
+            ]
+
+    def __call__(self, frames: list[np.ndarray]) -> list[np.ndarray]:
+        """For each frame, rows of x1, y1, x2, y2, confidence, kind."""
+        found = [model(frames) for model in self.models]
+        return [np.concatenate(rows) for rows in zip(*found, strict=True)]
 
 
 def read_video(path: Path) -> Iterator[tuple[float, np.ndarray]]:
@@ -93,6 +132,7 @@ def watch(
 
     Also returns when each video starts on the session clock.
     """
+    from ultralytics.engine.results import Boxes
     from ultralytics.trackers.byte_tracker import BYTETracker
 
     times, rows, size = [], [], None
@@ -116,16 +156,16 @@ def watch(
         highest = track_base
         t = 0.0
         for chunk in _chunks(read_video(video), CHUNK):
-            for (t, image), result in zip(chunk, detector([c[1] for c in chunk]), strict=True):
+            for (t, image), found in zip(chunk, detector([c[1] for c in chunk]), strict=True):
                 frame = len(times)
                 times.append(offset + t)
                 size = size or (image.shape[1], image.shape[0])
-                boxes = result.boxes.cpu().numpy()
-                kind = np.array([detector.kinds[int(c)] for c in boxes.cls], dtype=int)
-                for i in np.flatnonzero((kind == BALL) | (kind == PADDLE)):
-                    if boxes.conf[i] >= MIN_CONF[kind[i]]:
-                        rows.append((frame, kind[i], -1, *boxes.xyxy[i], boxes.conf[i]))
-                for x1, y1, x2, y2, track, conf, *_ in tracker.update(boxes[kind == PLAYER], image):
+                is_player = found[:, 5] == PLAYER
+                for *box, conf, kind in found[~is_player]:
+                    if conf >= MIN_CONF[int(kind)]:
+                        rows.append((frame, int(kind), -1, *box, conf))
+                people = Boxes(found[is_player], image.shape[:2])
+                for x1, y1, x2, y2, track, conf, *_ in tracker.update(people, image):
                     box = np.array([x1, y1, x2, y2])
                     spot = court.locate(feet(box))
                     if not np.isfinite(spot).all() or not on_or_near_court(spot):
@@ -155,14 +195,9 @@ def register(video: Path, detector: Detector, views: int = 12) -> np.ndarray:
     picks = [frames[i] for i in np.linspace(0, len(frames) - 1, views).astype(int)]
     found = []
     for chunk in _chunks(picks, CHUNK):
-        for image, result in zip(chunk, detector(chunk), strict=True):
-            boxes = result.boxes.cpu().numpy()
-            people = [
-                b
-                for b, c, p in zip(boxes.xyxy, boxes.cls, boxes.conf, strict=True)
-                if detector.kinds[int(c)] == PLAYER and p > 0.4
-            ]
-            if people:
+        for image, boxes in zip(chunk, detector(chunk), strict=True):
+            people = boxes[(boxes[:, 5] == PLAYER) & (boxes[:, 4] > 0.4), :4]
+            if len(people):
                 # The person registering stands closest, so they fill the most of the frame.
                 crop = _crop(image, max(people, key=lambda b: (b[2] - b[0]) * (b[3] - b[1])))
                 if crop is not None:

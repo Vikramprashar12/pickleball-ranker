@@ -22,9 +22,16 @@ log = logging.getLogger(__name__)
 
 
 class Worker:
-    def __init__(self, store: Store, weights: str | Path, device: str | None = None):
+    def __init__(
+        self,
+        store: Store,
+        weights: str | Path,
+        people_weights: str | Path | None = None,
+        device: str | None = None,
+    ):
         self.store = store
         self.weights = weights
+        self.people_weights = people_weights
         self.device = device
         self._detector = None
         self._queue: queue.Queue[str] = queue.Queue()
@@ -57,7 +64,7 @@ class Worker:
         if self._detector is None:
             from .vision import Detector
 
-            self._detector = Detector(self.weights, device=self.device)
+            self._detector = Detector(self.weights, self.people_weights, self.device)
         return self._detector
 
     def process(self, session_id: str) -> None:

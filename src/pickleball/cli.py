@@ -12,17 +12,17 @@ DEFAULT_WEIGHTS = "weights/pickleball.pt"
 STOCK_WEIGHTS = "yolo26s.pt"
 
 
-def pick_weights(choice: str | None) -> str:
-    if choice:
-        return choice
-    if Path(DEFAULT_WEIGHTS).exists():
-        return DEFAULT_WEIGHTS
+def pick_weights(choice: str | None) -> tuple[str, str | None]:
+    """Weights for the ball and paddles, and a separate set for people if they need one."""
+    if choice or Path(DEFAULT_WEIGHTS).exists():
+        weights = choice or DEFAULT_WEIGHTS
+        return weights, None if weights == STOCK_WEIGHTS else STOCK_WEIGHTS
     logging.warning(
         "No trained model at %s. Using a stock model, which finds people well but often misses "
         "the ball. See the README to train one.",
         DEFAULT_WEIGHTS,
     )
-    return STOCK_WEIGHTS
+    return STOCK_WEIGHTS, None
 
 
 def serve(args) -> None:
@@ -33,7 +33,7 @@ def serve(args) -> None:
     from .worker import Worker
 
     store = Store(Path(args.data))
-    worker = Worker(store, pick_weights(args.weights), args.device)
+    worker = Worker(store, *pick_weights(args.weights), device=args.device)
     uvicorn.run(
         create_app(store, worker),
         host=args.host,
@@ -49,7 +49,7 @@ def analyse(args) -> None:
     from .vision import Detector, watch
 
     court = Court.from_corners(args.corners)
-    detector = Detector(pick_weights(args.weights), device=args.device)
+    detector = Detector(*pick_weights(args.weights), device=args.device)
     dets, looks, _ = watch(
         [Path(args.video)], detector, court, lambda s: print(f"\r{s:.0f} s", end="", flush=True)
     )
