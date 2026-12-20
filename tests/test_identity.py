@@ -42,6 +42,15 @@ def test_names_tracks_by_clothing():
     assert assign_names(tracks, GALLERY, {frozenset((1, 2))}) == {1: "Ben", 2: "Ana", 3: "Ana"}
 
 
+def test_one_odd_registration_picture_does_not_decide_a_name():
+    """For example, a frame where someone in another outfit walked past."""
+    gallery = {
+        "Ana": GALLERY["Ana"],
+        "Ben": np.stack([*GALLERY["Ben"], look("Ana", 0, 10).mean]),
+    }
+    assert assign_names({1: look("Ana", 0, 10)}, gallery, set()) == {1: "Ana"}
+
+
 def test_nobody_is_in_two_places_at_once():
     tracks = {1: look("Ana", 0, 10), 2: look("Ana", 5, 15)}
     names = assign_names(tracks, GALLERY, {frozenset((1, 2))})

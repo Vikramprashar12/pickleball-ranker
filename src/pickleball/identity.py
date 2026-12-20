@@ -84,7 +84,7 @@ def assign_names(
         if track in names or look.total is None:
             continue
         for name, views in gallery.items():
-            similarity = float((views @ look.mean).max())
+            similarity = float((views @ look.mean).mean())
             # Long tracks have steadier averages, so let them choose first.
             options.append(
                 (similarity + 0.02 * min(np.log1p(look.count), 5), similarity, track, name)
