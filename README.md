@@ -26,8 +26,9 @@ count for nobody until someone rules on them on the results page.
    Players are matched by clothing, never by face.
 2. **Mark the court.** Tap its four corners. That maps the picture to positions on the court.
 3. **Record.** Video uploads in 10-second pieces. If the connection drops, pieces wait and retry.
-4. **Process.** A YOLO model finds players, paddles and the ball. ByteTrack follows the players.
-   Sharp changes in the ball's path are sorted into hits and bounces, and those into rallies.
+4. **Process.** One YOLO model, trained on pickleball footage, finds the ball and paddles. A stock
+   one finds the players. ByteTrack follows the players. Sharp changes in the ball's path are sorted
+   into hits and bounces, and those into rallies.
 5. **Check.** Unclear rallies are listed with a short clip and one-tap rulings. Wrong names can be
    fixed there too.
 
@@ -58,8 +59,11 @@ the first script. The image links in an export expire after 7 days.
 
 Training needs about 9 GB of GPU memory and takes a few hours on an RTX 3060. If it gets
 interrupted, carry on with `--resume runs/detector/weights/last.pt`. The result is saved as
-`weights/pickleball.pt`. Without it the app falls back to a stock model, which finds people well but
+`weights/pickleball.pt`. Without it the app uses only the stock model, which finds people well but
 often misses the ball.
+
+The trained model also learns players, but the app ignores those. All its footage is from one court,
+and it got much worse at recognising people anywhere else.
 
 ### Run it
 
@@ -106,8 +110,8 @@ Two warnings:
 - Only 8 of the 52 wrong winners were flagged for checking, so expect some wrong results that look
   confident.
 
-Processing time depends on the GPU. An RTX 3060 runs the detector at about 90 frames a second on
-1080p video, so an hour recorded at 60 fps takes roughly 50 minutes.
+Processing time depends on the GPU. An RTX 3060 gets through about 47 frames a second of 1080p video,
+so an hour recorded at 60 fps takes roughly 75 minutes, or half that at 30 fps.
 
 ## Known limits
 
